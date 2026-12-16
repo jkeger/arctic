@@ -149,13 +149,12 @@ class PixelBounce:
             The input array of pixel values, assumed to be in units of electrons.
 
             The first dimension is the "row" (y) index, the second is the "column"
-            (x) index. Pixel bounce is only ever added in the x direction (i.e. during
+            (x) index. Pixel bounce is only ever added in the x direction (ie during
             serial readout for images oriented as usual in ArCTIc).
 
         oversample : int or None
-            Ignored, but reatined for backwards compatibility. The DHO response is now
-            analytically exact, rather than the previous (1+omega*epsilon) approximation.
-            
+            Ignored. The exact DHO response is sampled once per pixel period.
+
         parallel_window_start/stop : int
             First and last row of pixels (in the y direction) to process, for speed.
             Default is to process the entire image.
@@ -213,27 +212,39 @@ class PixelBounce:
         # Initialise bias offset voltage, which should settle during prescan
         # of each row
         bias = np.zeros(image.shape)
-        bias_im1 = np.zeros(parallel_window_stop - parallel_window_start)
-        bias_next = 0.0
+        rows = slice(parallel_window_start, parallel_window_stop)
+        cols = slice(serial_window_start, serial_window_stop)
+        bias_window = bias[rows, cols]
 
-        # Read out (a column of) pixels along a row, starting at second pixel (this
-        # assumes the first pixel in each row cannot be affected by pixel bounce, as
-        # the electronics have been reset and stabilised during prescan).
-        for i in range(serial_window_start + 1, serial_window_stop):
-            
-            # The difference equation only reads the two previous columns,
-            # so we can use them directly without copying either one.
-            bias_im2 = bias_im1
-            bias_im1 = bias[parallel_window_start:parallel_window_stop, i - 1]
+        # The charge steps depend only on the input image. Calculate all the
+        # impulses together, without taking a step across the window boundary.
+        # delta[:, i - 1] is the change at the sense node on reading pixel i.
+        delta = np.diff(image[rows, cols], axis=1)
+        J_A, J_v = self.impulse(delta)
 
-            # Calculate the change of charge now at the sense node
-            delta = (
-                image[parallel_window_start:parallel_window_stop, i] -
-                image[parallel_window_start:parallel_window_stop, i - 1]
-            )
-            
-            # What electronic impulse is being experienced?
-            J_A, J_v = self.impulse(delta)
+        # Eqn (43) describes free motion. First put both impulse terms into
+        # the output array, then add the free motion as we read out each row.
+        # The first pixel is unaffected, as the electronics have been reset
+        # and stabilised during prescan. Each new step starts at x[0] = -J_A.
+        # The minus sign arises because add_pixel_bounce subtracts this bias.
+        bias_window[:, 1:] = -J_A
+
+        # For each step, eqn (44) gives the bias one pixel later:
+        # x[1] = (coeffA/2) x[0] + coeffV (x_dot(0) + gamma x[0]),
+        # where coeffV = exp(-gamma) sin(omega)/omega for underdamping.
+        # Here x[0] = -J_A and x_dot(0) = -J_v + gamma J_A, so
+        # x[1] = -(coeffA/2) J_A - coeffV J_v.
+        # Eqn (43) already contributes -coeffA J_A at the next pixel.
+        # Add only the difference, shifted one column to the right.
+        # The last step has no next pixel inside the window.
+        bias_next = 0.5 * coeffA * J_A[:, :-1] - coeffV * J_v[:, :-1]
+        bias_window[:, 2:] += bias_next
+
+        # Only the free motion depends on previous results. The first two
+        # pixels already have their final values (zero and the first -J_A).
+        for i in range(2, bias_window.shape[1]):
+            bias_im2 = bias_window[:, i - 2]
+            bias_im1 = bias_window[:, i - 1]
 
             # DHO difference equation, Cieslinski & Ratkiewicz (2005) eqn (43).
             # Set epsilon = 1 pixel period and solve for x[n+2] = bias_i.
@@ -241,21 +252,7 @@ class PixelBounce:
             # bias_im2 is x[n], multiplied by -coeffB = -exp(-2 gamma).
             # In the general form (33), (41), coeffA = 2A and coeffB = -B.
             bias_i = coeffA * bias_im1 - coeffB * bias_im2
-
-            # Eqn (43) describes free motion. We add two terms for the impulses:
-            # bias_next completes x[1] from eqn (44) for the PREVIOUS charge step.
-            # -J_A is x[0] for the NEW step. The minus sign arises because
-            # add_pixel_bounce subtracts this bias from the image.
-            bias[parallel_window_start:parallel_window_stop, i] = bias_i + bias_next - J_A
-
-            # For this new step, eqn (44) gives the bias one pixel later:
-            # x[1] = (coeffA/2) x[0] + coeffV (x_dot(0) + gamma x[0]),
-            # where coeffV = exp(-gamma) sin(omega)/omega for underdamping.
-            # Here x[0] = -J_A and x_dot(0) = -J_v + gamma J_A, so
-            # x[1] = -(coeffA/2) J_A - coeffV J_v.
-            # On the next iteration eqn (43) already contributes -coeffA J_A.
-            # Save only the difference needed to recover x[1] exactly.
-            bias_next = 0.5 * coeffA * J_A - coeffV * J_v
+            bias_window[:, i] += bias_i
 
         return bias
 
