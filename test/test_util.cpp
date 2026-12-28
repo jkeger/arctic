@@ -1,4 +1,5 @@
 
+#include <sys/time.h>
 #include <valarray>
 #include <vector>
 
@@ -10,6 +11,13 @@ TEST_CASE("Test clamp", "[util]") {
     REQUIRE(clamp(value, 100.0, 200.0) == 123.456);
     REQUIRE(clamp(value, 0.0, 1.0) == 1.0);
     REQUIRE(clamp(value, 999.0, 1000.0) == 999.0);
+}
+
+TEST_CASE("Test elapsed time", "[util]") {
+    const timeval start = {20, 900000};
+    REQUIRE(gettimelapsed(start, {20, 950000}) == Approx(0.05));
+    REQUIRE(gettimelapsed(start, {21, 100000}) == Approx(0.2));
+    REQUIRE(gettimelapsed(start, {23, 900000}) == 3.0);
 }
 
 TEST_CASE("Test flatten", "[util]") {

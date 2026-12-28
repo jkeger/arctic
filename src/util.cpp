@@ -305,7 +305,7 @@ double gettimelapsed(struct timeval start, struct timeval end) {
 
     if (microseconds < 0.0) {
         seconds -= 1.0;
-        microseconds = 1e6 - microseconds;
+        microseconds = 1e6 + microseconds;
     }
 
     microseconds /= 1e6;
