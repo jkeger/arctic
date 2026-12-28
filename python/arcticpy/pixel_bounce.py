@@ -1,6 +1,3 @@
-from functools import partial
-from inspect import signature
-
 import numpy as np
 
 
@@ -50,7 +47,8 @@ class PixelBounceDHO:
         Alternatively specify the amplitude and angle (radians) of the pair
         (xi_A, K / omega0), where K = xi_v + gamma * xi_A. Using the natural
         frequency keeps this definition meaningful even for overdamping.
-        This is the usual sinusoidal phase lag in the undamped limit.
+        In the limit of an undamped SHO, this is the usual sinusoidal phase lag,
+        and phi = 0 means cosine, phi = np.pi/2 means sine.
         For omega0 = 0 use xi_A and xi_v directly.
 
         pyAutofit discovers both pairs of allowed inputs by default. 
@@ -77,7 +75,7 @@ class PixelBounceDHO:
         "power": f(x) = |x|^mu (requires delta_xi_A = delta_xi_v = 0).
         Or supply a callable f(x) or f(x, mu), with f(0) = 0 and f(infinity) = 1.
         It takes the whole array x once and returns values broadcastable to
-        its shape. For example, this could be np.tanh If accepted, mu is passed by keyword, even when zero.
+        its shape. At mu=0, a function of x alone such as np.tanh also works.
     mu : float, optional
         Power law exponent or parameter passed by keyword to a callable response. 
         For the power law, zero gives a linear impulse.
@@ -103,19 +101,10 @@ class PixelBounceDHO:
             raise ValueError("Use 'rational', 'exponential', 'power' or a response function")
         if delta_xi_units == 0 and (delta_xi_A != 0 or delta_xi_v != 0 or mu != 0):
             raise ValueError("A nonlinear response requires nonzero delta_xi_units")
-        if callable(response):
-            # Bind mu once, keeping one-argument responses such as np.tanh.
-            try:
-                signature(response).bind(None, mu=mu)
-            except (TypeError, ValueError):
-                if mu != 0:
-                    raise ValueError("The response must accept mu as a keyword") from None
-            else:
-                response = partial(response, mu=mu)
-        elif response == "power":
+        if response == "power":
             if delta_xi_A != 0 or delta_xi_v != 0:
                 raise ValueError("For the power law leave delta_xi_A and delta_xi_v zero")
-        elif mu != 0:
+        elif mu != 0 and not callable(response):
             raise ValueError("A nonzero mu requires response='power' or a callable")
         if gamma < 0 or omega0 < 0:
             raise ValueError("gamma and omega0 cannot be negative")
@@ -197,7 +186,16 @@ class PixelBounceDHO:
                 raise ValueError("The rational response is undefined at abs(delta) = -delta_xi_units")
             f_of_delta /= self.delta_xi_units + f_of_delta
         else:
-            f_of_delta[...] = self.response(f_of_delta / self.delta_xi_units)
+            x = f_of_delta / self.delta_xi_units
+            try:
+                fraction = self.response(x, mu=mu)
+            except TypeError as error:
+                # Allow f(x) at mu=0, but propagate errors raised inside f.
+                if mu != 0 or error.__traceback__.tb_next is not None:
+                    raise
+                fraction = self.response(x)
+            f_of_delta[...] = fraction
+            del x, fraction
 
         J_A = self.delta_xi_A * f_of_delta
         J_A += self.xi_A
