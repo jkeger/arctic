@@ -1130,6 +1130,20 @@ TEST_CASE("Test instant-capture traps: release", "[trap_managers]") {
     double n_electrons_released;
     std::vector<double> test, answer;
 
+    SECTION("Zero electrons before and after a bright pixel") {
+        // A negative notch depth gives even an empty packet a nonzero volume.
+        CCDPhase euclid_phase(1e4, -2.0, 1.0);
+        TrapManagerInstantCapture trap_manager(
+            std::valarray<TrapInstantCapture>{trap_1}, 4, euclid_phase, dwell_time);
+        trap_manager.setup();
+
+        REQUIRE(trap_manager.n_electrons_released_and_captured(0.0) == 0.0);
+        REQUIRE(trap_manager.n_active_watermarks == 0);
+
+        REQUIRE(trap_manager.n_electrons_released_and_captured(5e3) < 0.0);
+        REQUIRE(trap_manager.n_electrons_released_and_captured(0.0) > 0.0);
+    }
+
     SECTION("Empty release") {
         TrapManagerInstantCapture trap_manager(
             std::valarray<TrapInstantCapture>{trap_1, trap_2}, 4, ccd_phase,

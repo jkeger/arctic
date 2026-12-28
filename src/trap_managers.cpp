@@ -1052,6 +1052,7 @@ double TrapManagerInstantCapture::n_electrons_captured(double n_free_electrons) 
 */
 double TrapManagerInstantCapture::n_electrons_released_and_captured(
     double n_free_electrons) {
+    if (n_free_electrons == 0.0 && n_active_watermarks == 0) return 0.0;
 
     //print_v(0, "n_free_electrons  %g \n", n_free_electrons);
     //if (n_free_electrons < zeroth_watermark) {
