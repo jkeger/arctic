@@ -178,14 +178,12 @@ void TrapManagerBase::setup() { initialise_trap_states(); }
 */
 double TrapManagerBase::n_trapped_electrons_in_watermark(int i_wmk) {
 
-    // Fill fraction * trap density (an array for each trap species)
-    std::valarray<double> fill_fractions_in_this_wmk =
-        watermark_fills[std::slice(i_wmk * n_traps, n_traps, 1)];
-    // Multiplied by volume
-    double n_trapped_electrons_in_this_wmk = 
-        fill_fractions_in_this_wmk.sum() * watermark_volumes[i_wmk];
-
-    return n_trapped_electrons_in_this_wmk;
+    // Sum just this layer. No temporary valarray is needed for the slice.
+    double sum = 0.0;
+    for (int k = 0; k < n_traps; ++k) {
+        sum += watermark_fills[i_wmk * n_traps + k];
+    }
+    return sum * watermark_volumes[i_wmk];
 }
 
 /*
@@ -331,8 +329,6 @@ void TrapManagerBase::prune_watermarks(double min_n_electrons) {
 
     // Count the total number of electrons in each watermark
     print_v(3,"\n\n Fill fractions before prune (first %d n %d)\n",i_first_active_wmk, n_active_watermarks);
-    std::valarray<double> n_trapped_electrons_per_wmk = n_trapped_electrons_per_watermark();
-    double n_trapped_electrons_start = n_trapped_electrons_per_wmk.sum();
     double n_trapped_electrons_in_this_wmk;
     double test_value;
     double test_criterion = abs(min_n_electrons);
