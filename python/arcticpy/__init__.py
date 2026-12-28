@@ -1,5 +1,8 @@
 from arcticpy.cti import add_cti, remove_cti, CTI_model_for_HST_ACS
-from arcticpy.pixel_bounce import PixelBounce, add_pixel_bounce, remove_pixel_bounce
+from arcticpy.pixel_bounce import (
+    PixelBounce, PixelBounceDHO, PixelBounceExp,
+    add_pixel_bounce, remove_pixel_bounce,
+)
 from arcticpy.ccd import CCDPhase, CCD
 from arcticpy.roe import ROE, ROEChargeInjection, ROETrapPumping
 from arcticpy.traps import (
