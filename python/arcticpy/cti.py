@@ -191,7 +191,7 @@ def add_cti(
         ) = _set_dummy_parameters()
     serial_prune_n_es = np.array([serial_prune_n_electrons], dtype=np.double)
     
-    image = np.copy(image).astype(np.double)
+    image = image.astype(np.double)
 
 
     # ========
@@ -425,8 +425,8 @@ def remove_cti(
         is not just a numpy.ndarray, but has additional properties vv_test and
         covariance
     """
-    image = np.copy(image).astype(np.double)
-    image_remove_cti = np.copy(image).astype(np.double)
+    image = np.asarray(image, dtype=np.double)
+    image_remove_cti = image.copy()
 
     if verbosity >= 1:
         w.cy_print_version()
@@ -505,7 +505,7 @@ def remove_cti(
         )
 
         # Improve the estimate of the image with CTI trails removed
-        delta = image - image_add_cti
+        delta = np.subtract(image, image_add_cti, out=image_add_cti)
         if remove_read_noise > 0:
             delta -= image_read_noise
             # Doing the following ought to be right, but turns out to bias the
@@ -513,6 +513,7 @@ def remove_cti(
             #delta_squared = delta ** 2
             #delta *= delta_squared / ( delta_squared + read_noise.sigmaRN ** 2 )
         image_remove_cti += delta
+        del delta, image_add_cti
         
         # Prevent unphysical, negative image values
         # Hack to get long iteractions to converge faster
