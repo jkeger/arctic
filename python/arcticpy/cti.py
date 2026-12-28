@@ -14,7 +14,7 @@ from arcticpy.traps import (
     TrapInstantCaptureContinuum,
     TrapSlowCaptureContinuum,
 )
-from arcticpy.pixel_bounce import PixelBounce, add_pixel_bounce
+from arcticpy.pixel_bounce import PixelBounce, PixelBounceDHO, add_pixel_bounce
 from arcticpy.vv_test import VVTestBench
 from arcticpy.read_noise import ReadNoise
 
@@ -86,7 +86,7 @@ def add_cti(
     # Combined
     allow_negative_pixels=1,
     # Pixel bounce
-    pixel_bounce_list : Optional[List[PixelBounce]] = None,
+    pixel_bounce_list : Optional[List[PixelBounceDHO]] = None,
     # Output
     vv_test=False,
     verbosity=1,
@@ -306,22 +306,15 @@ def add_cti(
     # Add pixel bounce
     # ================
     if pixel_bounce_list is not None:
-
-        bias_total = np.zeros(image.shape)
-        
-        for pixel_bounce in pixel_bounce_list:
-            bias = pixel_bounce.perturb_bias(
-                image_trailed,
-                oversample=None,
-                parallel_window_start=parallel_window_start,
-                parallel_window_stop=parallel_window_stop,
-                serial_window_start=serial_window_start,
-                serial_window_stop=serial_window_stop,
-                verbosity=verbosity,
-            )
-            bias_total += bias
-
-        image_trailed -= bias_total[:, :]
+        image_trailed = add_pixel_bounce(
+            image_trailed,
+            pixel_bounce_list=pixel_bounce_list,
+            parallel_window_start=parallel_window_start,
+            parallel_window_stop=parallel_window_stop,
+            serial_window_start=serial_window_start,
+            serial_window_stop=serial_window_stop,
+            verbosity=verbosity,
+        )
 
     # ========
     # V&V test
@@ -383,7 +376,7 @@ def remove_cti(
     # Combined
     allow_negative_pixels=1,
     # Pixel bounce
-    pixel_bounce_list : Optional[List[PixelBounce]] = None,
+    pixel_bounce_list : Optional[List[PixelBounceDHO]] = None,
     # Optional: read noise de-amplification
     remove_read_noise=False,
     # Optional: perform Validation & Verification test
