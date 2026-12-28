@@ -448,6 +448,14 @@ void TrapManagerBase::prune_watermarks(double min_n_electrons) {
     }
     n_active_watermarks -= n_watermarks_pruned;
 
+    // A later rise above the stack counts vacancies in the next unused
+    // slot. Clear every slot vacated here, including after several merges.
+    for (int i = i_first_active_wmk + n_active_watermarks;
+         i < i_first_active_wmk + n_active_watermarks + n_watermarks_pruned; ++i) {
+        watermark_volumes[i] = 0.0;
+        watermark_fills[std::slice(i * n_traps, n_traps, 1)] = 0.0;
+    }
+
     // Count the total number of electrons in each watermark
     print_v(3,"\n\n Fill fractions after prune (first %d n %d)\n",i_first_active_wmk, n_active_watermarks);
     
@@ -830,11 +838,12 @@ void TrapManagerInstantCapture::update_watermarks_capture_not_enough(
 
         // New watermark
         watermark_volumes[i_first_active_wmk] = cloud_fractional_volume - zeroth_watermark;
+        // After making room, the layer we split is one slot above the new one.
         watermark_fills[std::slice(i_first_active_wmk * n_traps, n_traps, 1)] =
             (std::valarray<double>)watermark_fills[std::slice(
-                i_first_active_wmk * n_traps, n_traps, 1)] *
+                (i_first_active_wmk + 1) * n_traps, n_traps, 1)] *
                 (1.0 - enough) +
-            enough * trap_densities; // is this wrong? the new watermark level should be created full
+            enough * trap_densities;
 
         // Update fractional volume of the partially overwritten watermark above
         watermark_volumes[i_first_active_wmk + 1] -= (cloud_fractional_volume - zeroth_watermark);
@@ -1688,9 +1697,10 @@ void TrapManagerInstantCaptureContinuum::update_watermarks_capture_not_enough(
 
         // New watermark
         watermark_volumes[i_first_active_wmk] = cloud_fractional_volume;
+        // After making room, the layer we split is one slot above the new one.
         watermark_fills[std::slice(i_first_active_wmk * n_traps, n_traps, 1)] =
             (std::valarray<double>)watermark_fills[std::slice(
-                i_first_active_wmk * n_traps, n_traps, 1)] *
+                (i_first_active_wmk + 1) * n_traps, n_traps, 1)] *
                 (1.0 - enough) +
             enough * trap_densities;
 
